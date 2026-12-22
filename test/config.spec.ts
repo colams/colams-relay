@@ -40,14 +40,22 @@ test('loadConfig: 环境变量覆盖与边界输入', () => {
   assert.equal(config.docsEnabled, false);
 });
 
-test('loadConfig: 缺必需变量或非法配置时抛错', () => {
-  assert.throws(() => loadConfig({}), /RELAY_TOKEN/);
-  assert.throws(() => loadConfig({ RELAY_TOKEN: TOKEN }), /RELAY_ALLOWED_HOSTS/);
-  assert.throws(() => loadConfig({ RELAY_TOKEN: 'short', RELAY_ALLOWED_HOSTS: 'qq.com' }), /至少 16 字符/);
+test('loadConfig: 只设置 RELAY_COLAMS 即可启动，token / host 白名单有默认值', () => {
+  const config = loadConfig({ RELAY_COLAMS: 'my-colams' });
+  assert.equal(config.colams, 'my-colams');
+  assert.equal(config.token, '');
+  assert.ok(config.allowedHosts.includes('qq.com'));
+  assert.ok(config.allowedHosts.includes('workbuddy.ai'));
+  assert.equal(config.allowedHosts.includes('example.com'), false);
+  assert.deepEqual([...config.allowedPorts], [443, 80]);
+});
+
+test('loadConfig: 缺省可选变量与非法配置时抛错', () => {
+  // token 不设最小长度（用户可能用 6 字符的短 token），只要非空且无空白即可。
+  assert.equal(loadConfig({ RELAY_TOKEN: '123456', RELAY_ALLOWED_HOSTS: 'qq.com' }).token, '123456');
   assert.throws(() => loadConfig({ RELAY_TOKEN: 'has space in token', RELAY_ALLOWED_HOSTS: 'qq.com' }), /空白/);
   assert.throws(() => loadConfig({ RELAY_TOKEN: TOKEN, RELAY_ALLOWED_HOSTS: 'qq.com', RELAY_COLAMS: '   ' }), /RELAY_COLAMS/);
   assert.throws(() => loadConfig({ RELAY_TOKEN: TOKEN, RELAY_ALLOWED_HOSTS: 'qq.com', RELAY_COLAMS: 'has space' }), /空白/);
-  assert.throws(() => loadConfig({ RELAY_TOKEN: TOKEN, RELAY_ALLOWED_HOSTS: '' }), /RELAY_ALLOWED_HOSTS/);
   assert.throws(() => loadConfig({ RELAY_TOKEN: TOKEN, RELAY_ALLOWED_HOSTS: 'qq.com', PORT: '70000' }), /PORT/);
   assert.throws(() => loadConfig({ RELAY_TOKEN: TOKEN, RELAY_ALLOWED_HOSTS: 'qq.com', RELAY_ALLOWED_PORTS: '0' }), /端口/);
   assert.throws(() => loadConfig({ RELAY_TOKEN: TOKEN, RELAY_ALLOWED_HOSTS: 'qq.com', RELAY_MAX_CONNS: '0' }), /RELAY_MAX_CONNS/);

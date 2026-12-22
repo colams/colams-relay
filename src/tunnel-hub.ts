@@ -212,7 +212,7 @@ export function createTunnelHub(options: TunnelHubOptions): TunnelHub {
       return;
     }
 
-    if (!isAuthorizedHeader(req.headers.authorization, config.token)) {
+    if (config.token !== '' && !isAuthorizedHeader(req.headers.authorization, config.token)) {
       logger.warn('upgrade_rejected', { reason: 'unauthorized' });
       rejectUpgrade(socket, 401, { 'WWW-Authenticate': 'Bearer' });
       return;

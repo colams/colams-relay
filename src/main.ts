@@ -19,6 +19,10 @@ try {
 
 const logger = createLogger(config.logLevel);
 
+if (config.token === '') {
+  logger.warn('auth_disabled', { reason: 'RELAY_TOKEN_not_set', gate: 'X-Relay-Colams' });
+}
+
 async function bootstrap(): Promise<void> {
   const app = await NestFactory.create(AppModule.forRoot(config), { logger: false });
   // useProcessExit: 完成 onApplicationShutdown（发 close 帧、清理连接）后以 0 退出，

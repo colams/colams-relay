@@ -282,6 +282,17 @@ test('X-Relay-Colams 门禁：缺失/错误 403，先于 Bearer；带对 colams 
   ws.terminate();
 });
 
+test('RELAY_TOKEN 未设置（空）时只靠 X-Relay-Colams 门禁：无 Authorization 也能升级', async () => {
+  const relay = await startRelay({ config: makeConfig({ token: '' }) });
+
+  assert.equal(await wsHandshakeStatus(relay.wsUrl, {}, false), 403, '缺 colams 仍 403');
+
+  const ws = newWs(relay.wsUrl);
+  await once(ws, 'open');
+  assert.equal(ws.readyState, WebSocket.OPEN);
+  ws.terminate();
+});
+
 test('隧道：connect → connected → 二进制回显，连接用的是已校验 IP 而不是域名', async () => {
   const echo = await startEcho();
   const calls: Array<{ address: string; port: number; timeoutMs: number }> = [];

@@ -40,6 +40,31 @@ export const DEFAULT_MAX_CONNS = 256;
 export const DEFAULT_ALLOWED_PORTS = '443,80';
 export const DEFAULT_COLAMS = 'colams';
 
+/** 不设置 RELAY_ALLOWED_HOSTS 时使用的内置初始域名后缀清单（与主 README 第 7 节一致）。 */
+export const DEFAULT_ALLOWED_HOSTS = [
+  'qq.com',
+  'gtimg.com',
+  'gtimg.cn',
+  'qlogo.cn',
+  'weixin.qq.com',
+  'weixin.com',
+  'wechat.com',
+  'qpic.cn',
+  'tencent.com',
+  'tencent-cloud.net',
+  'tencent-cloud.com',
+  'tencentcs.com',
+  'tencentcloudapi.com',
+  'myqcloud.com',
+  'qcloud.com',
+  'tencentmusic.com',
+  'tencentvideo.com',
+  'workbuddy.cn',
+  'workbuddy.ai',
+  'codebuddy.cn',
+  'codebuddy.ai',
+];
+
 const LOG_LEVELS: ReadonlySet<LogLevel> = new Set(['debug', 'info', 'warn', 'error', 'silent']);
 
 export function parsePortList(raw: string | number): Set<number> {
@@ -80,28 +105,24 @@ function parseBoolean(raw: string | undefined, name: string, fallback: boolean):
 }
 
 /**
- * 从环境变量读取配置。任何非法配置都会抛出错误，由 main.ts 打印后退出。
- * 注意：RELAY_TOKEN 至少 16 字符（建议 openssl rand -hex 32 生成 64 字符）。
+ * 从环境变量读取配置。默认只需设置 RELAY_COLAMS（对应 X-Relay-Colams 请求头）：
+ * - RELAY_TOKEN 不设置时，/tunnel 不再要求 Authorization Bearer，只靠 X-Relay-Colams 门禁；
+ * - RELAY_ALLOWED_HOSTS 不设置时，使用内置 DEFAULT_ALLOWED_HOSTS 清单。
+ * 任何非法配置都会抛出错误，由 main.ts 打印后退出。
  */
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): RelayConfig {
   const port = parsePositiveInt(env.PORT, 'PORT', 8000);
   if (port > 65535) throw new Error('PORT 必须是 1–65535 的整数');
 
   const token = String(env.RELAY_TOKEN ?? '').trim();
-  if (!token) throw new Error('RELAY_TOKEN 必须设置');
-  if (token.length < 16) {
-    throw new Error('RELAY_TOKEN 太短：至少 16 字符，建议 openssl rand -hex 32');
-  }
   if (/\s/.test(token)) throw new Error('RELAY_TOKEN 不能包含空白字符');
 
   const colams = String(env.RELAY_COLAMS ?? DEFAULT_COLAMS).trim();
   if (!colams) throw new Error('RELAY_COLAMS 不能为空');
   if (/\s/.test(colams)) throw new Error('RELAY_COLAMS 不能包含空白字符');
 
-  if (typeof env.RELAY_ALLOWED_HOSTS !== 'string' || !env.RELAY_ALLOWED_HOSTS.trim()) {
-    throw new Error('RELAY_ALLOWED_HOSTS 必须设置（逗号分隔的域名后缀）');
-  }
-  const allowedHosts = parseHostSuffixes(env.RELAY_ALLOWED_HOSTS);
+  const allowedHostsRaw = typeof env.RELAY_ALLOWED_HOSTS === 'string' ? env.RELAY_ALLOWED_HOSTS.trim() : '';
+  const allowedHosts = parseHostSuffixes(allowedHostsRaw || DEFAULT_ALLOWED_HOSTS.join(','));
   const allowedPorts = parsePortList(env.RELAY_ALLOWED_PORTS ?? DEFAULT_ALLOWED_PORTS);
 
   const maxConns = parsePositiveInt(env.RELAY_MAX_CONNS, 'RELAY_MAX_CONNS', DEFAULT_MAX_CONNS);

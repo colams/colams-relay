@@ -56,9 +56,9 @@ relay/
 | 变量 | 必填 | 默认 | 说明 |
 | --- | --- | --- | --- |
 | `PORT` | 否 | `8000` | Koyeb 注入的端口。进程固定监听 `0.0.0.0:$PORT`。 |
-| `RELAY_TOKEN` | 是 | — | 至少 16 个非空白字符；建议 `openssl rand -hex 32`（64 个十六进制字符）。放 Koyeb Secret。 |
-| `RELAY_COLAMS` | 否 | `colams` | 全局门禁值。除 `GET /healthz` 和 Swagger/Knife4j 文档入口/静态资源外，所有 HTTP 请求和 WebSocket Upgrade 都必须带 `X-Relay-Colams: <值>`，否则 403。空白值会启动失败；建议在 Koyeb Secret 里设成随机值。 |
-| `RELAY_ALLOWED_HOSTS` | 是 | — | 逗号分隔的域名**后缀**。`qq.com` 同时匹配 `qq.com` 与 `*.qq.com`；也接受 `.qq.com` / `*.qq.com` 写法。不接受 IP 字面量。 |
+| `RELAY_TOKEN` | 否 | — | 可选。设置后 `/tunnel` 升级还必须带 `Authorization: Bearer <RELAY_TOKEN>`；不设置则只校验 `X-Relay-Colams`。非空、不含空白即可。 |
+| `RELAY_COLAMS` | 否 | `colams` | **唯一建议设置的变量**：全局门禁值。除 `GET /healthz` 和 Swagger/Knife4j 文档入口/静态资源外，所有 HTTP 请求和 WebSocket Upgrade 都必须带 `X-Relay-Colams: <值>`，否则 403。空白值会启动失败；建议在 Koyeb Secret 里设成随机值。 |
+| `RELAY_ALLOWED_HOSTS` | 否 | 内置初始清单 | 逗号分隔的域名**后缀**。`qq.com` 同时匹配 `qq.com` 与 `*.qq.com`；也接受 `.qq.com` / `*.qq.com` 写法。不接受 IP 字面量。不设置时使用内置初始清单（主 README 第 7 节，见 `src/config.ts` 的 `DEFAULT_ALLOWED_HOSTS`）。 |
 | `RELAY_ALLOWED_PORTS` | 否 | `443,80` | 逗号分隔的目标端口列表（1–65535 的整数）。 |
 | `RELAY_MAX_CONNS` | 否 | `256` | 同时活动的 WebSocket 隧道上限；超限的新升级返回 HTTP 503。 |
 | `LOG_LEVEL` | 否 | `info` | `debug` / `info` / `warn` / `error` / `silent`。 |
@@ -72,13 +72,15 @@ qq.com,gtimg.com,gtimg.cn,qlogo.cn,weixin.qq.com,weixin.com,wechat.com,qpic.cn,t
 
 启动时任何非法配置都会打印具体错误并退出；错误信息不会打印环境变量的值。
 
+**最小配置**：只设 `RELAY_COLAMS=<随机值>`，请求时带 `X-Relay-Colams: <同样的值>` 即可。此时 `RELAY_TOKEN` 不设置就跳过 Bearer 校验，`RELAY_ALLOWED_HOSTS` 不设置就用内置域名白名单——`X-Relay-Colams` 是唯一门禁，务必用不可猜的随机值（默认 `colams` 很弱）。
+
 ## HTTP 路由
 
 | 请求 | 行为 |
 | --- | --- |
 | `GET /healthz` | `200` + `{"ok":true}`（无敏感信息，由 `HealthController` 返回）；无需 `X-Relay-Colams`。 |
 | 除 `GET /healthz` 与文档入口（含 `/api/*`、`/api-json`、`/doc.html`、`/services.json`、`/assets/*` 等）外的请求（含 Upgrade、未知路径） | 缺/错 `X-Relay-Colams` → `403 {"error":"colams_required"}`，先于路由和 Bearer 校验。 |
-| `GET /tunnel` 且带 WebSocket Upgrade | 校验 `Authorization: Bearer <RELAY_TOKEN>` 后进入隧道（由 `TunnelHub` 的 http.Server `upgrade` 监听器处理）。 |
+| `GET /tunnel` 且带 WebSocket Upgrade | 先过 `X-Relay-Colams`；设置了 `RELAY_TOKEN` 时再校验 `Authorization: Bearer <RELAY_TOKEN>`，通过后进入隧道（由 `TunnelHub` 的 http.Server `upgrade` 监听器处理）。 |
 | `/tunnel` 的普通 HTTP 请求 | `426 Upgrade Required`，`{"error":"upgrade_required"}`，响应带 `Upgrade: websocket`。 |
 | `GET /api` | Swagger UI（启用文档时）。 |
 | `GET /api-json` | OpenAPI 3.0 JSON（启用文档时）。 |
@@ -150,10 +152,7 @@ host 规范化用 `domainToASCII`，但会先拒绝 `/ : ? @` 等 URL 分隔字�
 cd relay
 npm ci
 npm run build
-RELAY_TOKEN="$(openssl rand -hex 32)" \
 RELAY_COLAMS="local-colams-secret" \
-RELAY_ALLOWED_HOSTS="qq.com" \
-RELAY_ALLOWED_PORTS="443,80" \
 PORT=8000 npm run start:prod
 
 # 另一个终端：
@@ -161,7 +160,7 @@ curl -sS http://127.0.0.1:8000/healthz                  # {"ok":true}
 curl -sS http://127.0.0.1:8000/api-json > /dev/null       # 文档入口不需要 X-Relay-Colams
 # 可直接打开 http://127.0.0.1:8000/api 、/doc.html
 
-npm test                                                # Vitest：5 个文件 35 个测试，无需外网
+npm test                                                # Vitest：5 个文件 37 个测试，无需外网
 npm run typecheck                                       # tsc --noEmit（src + test）
 ```
 
@@ -188,14 +187,9 @@ runtime 阶段只安装 production 依赖并以非 root 的 `node` 用户运行 
 brew install koyeb/tap/koyeb        # 官方安装方式之一
 koyeb login
 
-# 生成并保存本地 token（权限 0600）
+# 最小配置：只生成一个 colams 门禁 Secret（唯一要设置的变量）
 mkdir -p ~/.config/koyeb-proxy
 umask 077
-openssl rand -hex 32 > ~/.config/koyeb-proxy/relay-token
-
-# 新建 Koyeb Secret（名字用小写 relaytoken）；值从标准输入读取，不出现在命令行参数/历史记录里
-koyeb secrets create relaytoken --value-from-stdin < ~/.config/koyeb-proxy/relay-token
-# 可选：给 colams 配一个随机 Secret（不配则使用默认值 colams）
 openssl rand -hex 24 > ~/.config/koyeb-proxy/relay-colams
 koyeb secrets create relaycolams --value-from-stdin < ~/.config/koyeb-proxy/relay-colams
 
@@ -207,18 +201,13 @@ koyeb deploy ./relay <app>/koyeb-proxy-relay \
   --ports 8000:http \
   --routes /:8000 \
   --checks 8000:http:/healthz \
-  --env 'RELAY_TOKEN={{secret.relaytoken}}' \
   --env 'RELAY_COLAMS={{secret.relaycolams}}' \
-  --env 'RELAY_ALLOWED_HOSTS=qq.com,gtimg.com,weixin.qq.com,tencent.com' \
-  --env 'RELAY_ALLOWED_PORTS=443,80' \
-  --env 'RELAY_DOCS_ENABLED=true' \
   --wait
 ```
 
 - 若 Koyeb 控制台里使用 GitHub 集成：仓库指到本仓库，root/build context 用 `relay/`，
   builder 选 Dockerfile，端口 8000 / HTTP，route `/`，health check 用 HTTP GET `/healthz`。
-- `RELAY_ALLOWED_HOSTS` 上面只是示例，请把主 README 第 7 节的完整初始清单填进去；
-  后续按日志里 `HOST_NOT_ALLOWED` 的 `host` 字段逐项补。
+- 上面的最小配置只用 `RELAY_COLAMS` 门禁。想进一步加强：设置 `RELAY_TOKEN`（Bearer 校验）和/或自定义 `RELAY_ALLOWED_HOSTS`；不设置 `RELAY_ALLOWED_HOSTS` 时用内置初始清单（主 README 第 7 节），日志里 `HOST_NOT_ALLOWED` 的 `host` 可用来补清单。
 - 免费 Starter 只能选 FRA / WAS，付费区域（如 SIN / TYO）先测延迟再定。
 - Koyeb 需要把 HTTP 探测配为 `GET /healthz`；`/healthz` 不鉴权、返回固定 JSON。
 - `/healthz` 与 Swagger/Knife4j 文档入口及其静态资源是 `X-Relay-Colams` 的豁免；其他请求（含 `/tunnel` 的普通请求和 WebSocket Upgrade）都要带这个 Header。
@@ -245,7 +234,7 @@ curl -sS -x "$https_proxy" https://<service>.koyeb.app/api-json | jq '.info'
 - [ ] 不带 `X-Relay-Colams` 的 `/tunnel`、未知路径返回 403；带对（默认 `colams`）才能进入后续路由；`/healthz`、`/api`、`/api-json`、`/doc.html` 等文档入口不带 Header 仍 200（文档开启时）。
 - [ ] `GET /api`、`GET /api-json`、`GET /doc.html` 可达（或按需设 `RELAY_DOCS_ENABLED=false` 关闭）。
 - [ ] `/api-json` 的 `paths` 包含 `/healthz`、`/tunnel`，securitySchemes 有 `relay-token`。
-- [ ] 不带 token / 错 token 的 `/tunnel` 升级返回 401；URL 查询串里塞 token 也不通过。
+- [ ] 设置了 `RELAY_TOKEN` 时，不带 token / 错 token 的 `/tunnel` 升级返回 401；URL 查询串里塞 token 也不通过。
 - [ ] 白名单外域名返回 `HOST_NOT_ALLOWED`；`169.254.169.254`、`127.0.0.1` 等解析结果返回 `PRIVATE_ADDRESS`。
 - [ ] 用带正确 token 的客户端对 `www.qq.com:443` 发 `connect`，收到 `connected`（后续由 local-proxy 验证完整 TLS）。
 - [ ] Koyeb 日志是 JSON 行，只有 host/port/result/code 等字段，**没有 token、URL 路径、查询串、Cookie、请求体**。
