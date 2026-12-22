@@ -47,7 +47,7 @@ relay/
 
 把 `RELAY_DOCS_ENABLED=false` 后，这几个文档端点与 `/api-json` 都不再挂载（404）。
 
-**全局门禁**：除 `GET /healthz` 外，所有请求（包括文档入口、`/api-json`、`/tunnel` 的普通请求和 WebSocket Upgrade）都必须带 `X-Relay-Colams` 请求头，值为 `RELAY_COLAMS`（未设置时默认 `colams`）；缺失或错误会在路由、文档和 Bearer 校验之前直接得到 `403 {"error":"colams_required"}`。浏览器直接打开 `/api` 不会自动带这个 Header，所以会遇到 403。
+**全局门禁**：除 `GET /healthz` 与 Swagger/Knife4j 文档入口及其静态资源（`/api`、`/api/*`、`/api-json`、`/api-yaml`、`/doc.html`、`/services.json`、`/assets/*` 等）外，所有请求（包括 `/tunnel` 的普通请求和 WebSocket Upgrade）都必须带 `X-Relay-Colams` 请求头，值为 `RELAY_COLAMS`（未设置时默认 `colams`）；缺失或错误会直接得到 `403 {"error":"colams_required"}`。文档入口本身不需要这个 Header。
 文档只用 `@nestjs/swagger` 的 controller/DTO 装饰器生成一份规范；Knife4j 不单独维护第二份文档。
 具体使用方式、Swagger 里怎么 Authorize、为什么 `/tunnel` 的 Try it out 返回 426，见 [中继使用文档](../docs/中继使用文档.md)。
 
@@ -57,7 +57,7 @@ relay/
 | --- | --- | --- | --- |
 | `PORT` | 否 | `8000` | Koyeb 注入的端口。进程固定监听 `0.0.0.0:$PORT`。 |
 | `RELAY_TOKEN` | 是 | — | 至少 16 个非空白字符；建议 `openssl rand -hex 32`（64 个十六进制字符）。放 Koyeb Secret。 |
-| `RELAY_COLAMS` | 否 | `colams` | 全局门禁值。除 `GET /healthz` 外，所有 HTTP 请求和 WebSocket Upgrade 都必须带 `X-Relay-Colams: <值>`，否则 403。空白值会启动失败；建议在 Koyeb Secret 里设成随机值。 |
+| `RELAY_COLAMS` | 否 | `colams` | 全局门禁值。除 `GET /healthz` 和 Swagger/Knife4j 文档入口/静态资源外，所有 HTTP 请求和 WebSocket Upgrade 都必须带 `X-Relay-Colams: <值>`，否则 403。空白值会启动失败；建议在 Koyeb Secret 里设成随机值。 |
 | `RELAY_ALLOWED_HOSTS` | 是 | — | 逗号分隔的域名**后缀**。`qq.com` 同时匹配 `qq.com` 与 `*.qq.com`；也接受 `.qq.com` / `*.qq.com` 写法。不接受 IP 字面量。 |
 | `RELAY_ALLOWED_PORTS` | 否 | `443,80` | 逗号分隔的目标端口列表（1–65535 的整数）。 |
 | `RELAY_MAX_CONNS` | 否 | `256` | 同时活动的 WebSocket 隧道上限；超限的新升级返回 HTTP 503。 |
@@ -76,8 +76,8 @@ qq.com,gtimg.com,gtimg.cn,qlogo.cn,weixin.qq.com,weixin.com,wechat.com,qpic.cn,t
 
 | 请求 | 行为 |
 | --- | --- |
-| `GET /healthz` | `200` + `{"ok":true}`（无敏感信息，由 `HealthController` 返回）；**唯一豁免 `X-Relay-Colams`** 的端点。 |
-| 除 `GET /healthz` 外的所有请求（含 Upgrade、文档、未知路径） | 缺/错 `X-Relay-Colams` → `403 {"error":"colams_required"}`，先于路由、文档和 Bearer 校验。 |
+| `GET /healthz` | `200` + `{"ok":true}`（无敏感信息，由 `HealthController` 返回）；无需 `X-Relay-Colams`。 |
+| 除 `GET /healthz` 与文档入口（含 `/api/*`、`/api-json`、`/doc.html`、`/services.json`、`/assets/*` 等）外的请求（含 Upgrade、未知路径） | 缺/错 `X-Relay-Colams` → `403 {"error":"colams_required"}`，先于路由和 Bearer 校验。 |
 | `GET /tunnel` 且带 WebSocket Upgrade | 校验 `Authorization: Bearer <RELAY_TOKEN>` 后进入隧道（由 `TunnelHub` 的 http.Server `upgrade` 监听器处理）。 |
 | `/tunnel` 的普通 HTTP 请求 | `426 Upgrade Required`，`{"error":"upgrade_required"}`，响应带 `Upgrade: websocket`。 |
 | `GET /api` | Swagger UI（启用文档时）。 |
@@ -158,10 +158,10 @@ PORT=8000 npm run start:prod
 
 # 另一个终端：
 curl -sS http://127.0.0.1:8000/healthz                  # {"ok":true}
-curl -sS -H 'X-Relay-Colams: local-colams-secret' http://127.0.0.1:8000/api-json > /dev/null
-# 文档 /api、/doc.html 也要带 X-Relay-Colams（浏览器直接打开会 403）
+curl -sS http://127.0.0.1:8000/api-json > /dev/null       # 文档入口不需要 X-Relay-Colams
+# 可直接打开 http://127.0.0.1:8000/api 、/doc.html
 
-npm test                                                # Vitest：5 个文件 34 个测试，无需外网
+npm test                                                # Vitest：5 个文件 35 个测试，无需外网
 npm run typecheck                                       # tsc --noEmit（src + test）
 ```
 
@@ -221,7 +221,7 @@ koyeb deploy ./relay <app>/koyeb-proxy-relay \
   后续按日志里 `HOST_NOT_ALLOWED` 的 `host` 字段逐项补。
 - 免费 Starter 只能选 FRA / WAS，付费区域（如 SIN / TYO）先测延迟再定。
 - Koyeb 需要把 HTTP 探测配为 `GET /healthz`；`/healthz` 不鉴权、返回固定 JSON。
-- `/healthz` 是 `X-Relay-Colams` 的唯一豁免；其他所有请求（含 `/api`、文档静态资源和 WebSocket Upgrade）都要带这个 Header。
+- `/healthz` 与 Swagger/Knife4j 文档入口及其静态资源是 `X-Relay-Colams` 的豁免；其他请求（含 `/tunnel` 的普通请求和 WebSocket Upgrade）都要带这个 Header。
 - 文档默认开启；不需要在线文档时把 `RELAY_DOCS_ENABLED` 设为 `false` 再部署。
 - 如果不是用 Secret 引用，而是直接 `--env RELAY_TOKEN=...`，token 可能会留在 shell 历史/进程参数里——不推荐。
 
@@ -231,9 +231,9 @@ koyeb deploy ./relay <app>/koyeb-proxy-relay \
 curl -sS -x "$https_proxy" https://<service>.koyeb.app/healthz
 # 期望：{"ok":true}
 # 浏览器/curl 看文档：
-curl -sS -x "$https_proxy" -H "X-Relay-Colams: $RELAY_COLAMS" https://<service>.koyeb.app/api-json | jq '.info'
-#   https://<service>.koyeb.app/api       Swagger UI（也要带 Header）
-#   https://<service>.koyeb.app/doc.html  Knife4j（也要带 Header）
+curl -sS -x "$https_proxy" https://<service>.koyeb.app/api-json | jq '.info'
+#   https://<service>.koyeb.app/api       Swagger UI（文档入口无需 Header）
+#   https://<service>.koyeb.app/doc.html  Knife4j（文档入口无需 Header）
 ```
 
 注意：`curl -x` 时还要确保 `NO_PROXY` 没有把 koyeb.app 排除掉；失败时先用 `curl -v`
@@ -242,7 +242,7 @@ curl -sS -x "$https_proxy" -H "X-Relay-Colams: $RELAY_COLAMS" https://<service>.
 ### 上线检查清单
 
 - [ ] `GET /healthz` 经现有上游可达并返回 200。
-- [ ] 不带 `X-Relay-Colams` 的 `/api`、`/tunnel`、未知路径返回 403；带对（默认 `colams`）才能进入后续路由；`/healthz` 不带 Header 仍 200。
+- [ ] 不带 `X-Relay-Colams` 的 `/tunnel`、未知路径返回 403；带对（默认 `colams`）才能进入后续路由；`/healthz`、`/api`、`/api-json`、`/doc.html` 等文档入口不带 Header 仍 200（文档开启时）。
 - [ ] `GET /api`、`GET /api-json`、`GET /doc.html` 可达（或按需设 `RELAY_DOCS_ENABLED=false` 关闭）。
 - [ ] `/api-json` 的 `paths` 包含 `/healthz`、`/tunnel`，securitySchemes 有 `relay-token`。
 - [ ] 不带 token / 错 token 的 `/tunnel` 升级返回 401；URL 查询串里塞 token 也不通过。

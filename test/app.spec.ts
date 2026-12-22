@@ -48,13 +48,29 @@ describe('NestJS relay HTTP + Swagger/Knife4j', () => {
     expect(res.headers['cache-control']).toBeUndefined();
   });
 
-  it('除 GET /healthz 外，HTTP 请求缺/错 X-Relay-Colams → 403，不能被路由或文档绕过', async () => {
-    for (const path of ['/tunnel', '/api', '/api/swagger-ui.css', '/api-json', '/doc.html', '/services.json', '/unknown-path']) {
+  it('非豁免路径缺/错 X-Relay-Colams → 403', async () => {
+    for (const path of ['/tunnel', '/unknown-path', '/api-other']) {
       const missing = await request(app.getHttpServer()).get(path).expect(403);
       expect(missing.body).toEqual({ error: 'colams_required' });
       await request(app.getHttpServer()).get(path).set('X-Relay-Colams', 'wrong-colams').expect(403);
     }
     await request(app.getHttpServer()).get('/healthz?probe=1').expect(200);
+  });
+
+  it('Swagger UI / Knife4j 文档入口与静态资源无需 X-Relay-Colams', async () => {
+    for (const path of ['/api', '/api-json', '/api-yaml', '/doc.html', '/services.json', '/favicon.ico', '/robots.txt']) {
+      await request(app.getHttpServer()).get(path).expect(200);
+    }
+    for (const pagePath of ['/api', '/doc.html']) {
+      const page = await request(app.getHttpServer()).get(pagePath).expect(200);
+      const refs = [...new Set([...page.text.matchAll(/(?:src|href)="([^"]+)"/g)].map((m) => m[1]))]
+        .filter((ref) => !/^(?:https?:|data:|#)/.test(ref));
+      expect(refs.length).toBeGreaterThan(0);
+      for (const ref of refs) {
+        const pathname = new URL(ref, `http://relay.local${pagePath}`).pathname;
+        await request(app.getHttpServer()).get(pathname).expect(200);
+      }
+    }
   });
 
   it('GET /tunnel 普通 HTTP → 426 upgrade_required，带 Upgrade: websocket 头', async () => {
