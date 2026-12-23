@@ -26,7 +26,8 @@ export interface RelayConfig {
   port: number;
   token: string;
   colams: string;
-  allowedHosts: string[];
+  /** null = 允许所有合法域名（未设置或 *）；string[] = 后缀白名单。 */
+  allowedHosts: string[] | null;
   allowedPorts: Set<number>;
   maxConns: number;
   logLevel: LogLevel;
@@ -40,7 +41,8 @@ export const DEFAULT_MAX_CONNS = 256;
 export const DEFAULT_ALLOWED_PORTS = '443,80';
 export const DEFAULT_COLAMS = 'colams';
 
-/** 不设置 RELAY_ALLOWED_HOSTS 时使用的内置初始域名后缀清单（与主 README 第 7 节一致）。 */
+/** 参考清单：需要把中继限制到常用域名时，可复制到 RELAY_ALLOWED_HOSTS 使用。
+ *  不设置（或设为 *）时默认允许所有合法域名，本清单不再作为默认值。 */
 export const DEFAULT_ALLOWED_HOSTS = [
   'qq.com',
   'gtimg.com',
@@ -107,7 +109,8 @@ function parseBoolean(raw: string | undefined, name: string, fallback: boolean):
 /**
  * 从环境变量读取配置。默认只需设置 RELAY_COLAMS（对应 X-Relay-Colams 请求头）：
  * - RELAY_TOKEN 不设置时，/tunnel 不再要求 Authorization Bearer，只靠 X-Relay-Colams 门禁；
- * - RELAY_ALLOWED_HOSTS 不设置时，使用内置 DEFAULT_ALLOWED_HOSTS 清单。
+ * - RELAY_ALLOWED_HOSTS 不设置（或设为 *）时，允许所有合法域名（仍拒绝 IP 字面量与非法 host）；
+ *   设置具体逗号分隔的后缀清单时，只允许清单内的域名及其子域。
  * 任何非法配置都会抛出错误，由 main.ts 打印后退出。
  */
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): RelayConfig {
@@ -122,7 +125,8 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): RelayConfig {
   if (/\s/.test(colams)) throw new Error('RELAY_COLAMS 不能包含空白字符');
 
   const allowedHostsRaw = typeof env.RELAY_ALLOWED_HOSTS === 'string' ? env.RELAY_ALLOWED_HOSTS.trim() : '';
-  const allowedHosts = parseHostSuffixes(allowedHostsRaw || DEFAULT_ALLOWED_HOSTS.join(','));
+  // 未设置或显式 * → 允许所有合法域名；否则按逗号分隔的后缀清单解析。
+  const allowedHosts: string[] | null = allowedHostsRaw === '' || allowedHostsRaw === '*' ? null : parseHostSuffixes(allowedHostsRaw);
   const allowedPorts = parsePortList(env.RELAY_ALLOWED_PORTS ?? DEFAULT_ALLOWED_PORTS);
 
   const maxConns = parsePositiveInt(env.RELAY_MAX_CONNS, 'RELAY_MAX_CONNS', DEFAULT_MAX_CONNS);

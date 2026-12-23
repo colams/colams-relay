@@ -23,6 +23,13 @@ test('parseHostSuffixes: 兼容 qq.com / .qq.com / *.qq.com 三种写法并去�
   }
 });
 
+test('isHostAllowed: 白名单为 null（RELAY_ALLOWED_HOSTS 未设置或 *）时任何合法 host 都通过', () => {
+  for (const host of ['example.com', 'www.qq.com', 'a.b.tgalileo.com', 'localhost']) {
+    assert.equal(isHostAllowed(host, null), true, host);
+  }
+  assert.equal(isHostAllowed('', null), false, '空 host 仍非法');
+});
+
 test('isHostAllowed: 后缀必须按 DNS 标签边界匹配', () => {
   const allowed = ['qq.com'];
   assert.equal(isHostAllowed('qq.com', allowed), true);

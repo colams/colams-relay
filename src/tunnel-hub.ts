@@ -343,7 +343,12 @@ export function createTunnelHub(options: TunnelHubOptions): TunnelHub {
       if (normalizedHost) host = normalizedHost;
       if (Number.isInteger(connectMessage.port)) port = connectMessage.port as number;
       if (!normalizedHost || !isHostAllowed(normalizedHost, config.allowedHosts)) {
-        fail('HOST_NOT_ALLOWED', 'Host is not allowed by RELAY_ALLOWED_HOSTS');
+        fail(
+          'HOST_NOT_ALLOWED',
+          config.allowedHosts === null
+            ? 'Host must be a valid DNS name; IP literals are not allowed'
+            : 'Host is not allowed by RELAY_ALLOWED_HOSTS',
+        );
         return;
       }
       if (!Number.isInteger(connectMessage.port) || !config.allowedPorts.has(connectMessage.port as number)) {

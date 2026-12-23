@@ -35,6 +35,7 @@ function makeConfig(overrides: Partial<RelayConfig> = {}): RelayConfig {
     port: 0,
     token: TOKEN,
     colams: COLAMS,
+    // 默认按后缀清单测白名单行为；传 allowedHosts: null 可测“允许所有”模式。
     allowedHosts: ['qq.com', 'weixin.qq.com'],
     allowedPorts: new Set([443, 80]),
     maxConns: 20,
@@ -356,6 +357,31 @@ test('白名单与 SSRF：host/port 被拒，DNS 私网结果会被整单拒绝�
   result = await connectExpectError(relay, { type: 'connect', host: 'www.qq.com', port: 443 });
   assert.equal(result.error.code, 'DNS_FAILED');
   assert.equal(connectCalls, 0, '上述拒绝路径都不能调用 connectTcp');
+});
+
+test('允许所有域名（RELAY_ALLOWED_HOSTS 未设置 / *）：任意公网域名通过，IP 字面量与端口白名单仍生效', async () => {
+  const echo = await startEcho();
+  const relay = await startRelay({
+    config: makeConfig({ allowedHosts: null }),
+    lookup: publicLookup,
+    connectTcp: echoConnector(echo.port),
+  });
+
+  // 任意域名（清单模式外的 tgalileo.com 等）都能连。
+  const okWs = await openAuthorized(relay.wsUrl);
+  const okMessages = createMessageQueue(okWs);
+  okWs.send(JSON.stringify({ type: 'connect', host: 'tgalileo.com', port: 443 }));
+  let message = await okMessages.next();
+  assert.deepEqual(JSON.parse(message.data.toString()), { type: 'connected' });
+  okWs.terminate();
+
+  // IP 字面量仍被拒（canonicalizeHost 拒绝 IP）。
+  let result = await connectExpectError(relay, { type: 'connect', host: '93.184.216.34', port: 443 });
+  assert.equal(result.error.code, 'HOST_NOT_ALLOWED');
+
+  // 端口白名单仍然生效。
+  result = await connectExpectError(relay, { type: 'connect', host: 'tgalileo.com', port: 22 });
+  assert.equal(result.error.code, 'PORT_NOT_ALLOWED');
 });
 
 test('协议误用：非法首帧、connected 前发数据、connected 后发文本都返回结构化错误', async () => {

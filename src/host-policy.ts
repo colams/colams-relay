@@ -58,9 +58,11 @@ export function parseHostSuffixes(raw: string): string[] {
   return [...suffixes];
 }
 
-/** host 是否命中后缀白名单（自身或任意子域）。host 应已通过 canonicalizeHost。 */
-export function isHostAllowed(host: string, allowedSuffixes: readonly string[]): boolean {
+/** host 是否命中后缀白名单（自身或任意子域）。host 应已通过 canonicalizeHost。
+ *  allowedSuffixes 为 null 时表示“允许所有合法域名”（RELAY_ALLOWED_HOSTS 未设置或为 *）。 */
+export function isHostAllowed(host: string, allowedSuffixes: readonly string[] | null): boolean {
   if (typeof host !== 'string' || !host) return false;
+  if (allowedSuffixes === null) return true;
   for (const suffix of allowedSuffixes) {
     if (host === suffix || host.endsWith('.' + suffix)) return true;
   }

@@ -40,14 +40,18 @@ test('loadConfig: 环境变量覆盖与边界输入', () => {
   assert.equal(config.docsEnabled, false);
 });
 
-test('loadConfig: 只设置 RELAY_COLAMS 即可启动，token / host 白名单有默认值', () => {
+test('loadConfig: 只设置 RELAY_COLAMS 即可启动；未设 RELAY_ALLOWED_HOSTS 时允许所有合法域名', () => {
   const config = loadConfig({ RELAY_COLAMS: 'my-colams' });
   assert.equal(config.colams, 'my-colams');
   assert.equal(config.token, '');
-  assert.ok(config.allowedHosts.includes('qq.com'));
-  assert.ok(config.allowedHosts.includes('workbuddy.ai'));
-  assert.equal(config.allowedHosts.includes('example.com'), false);
+  assert.equal(config.allowedHosts, null);
   assert.deepEqual([...config.allowedPorts], [443, 80]);
+});
+
+test('loadConfig: RELAY_ALLOWED_HOSTS=* 或空串等价于允许所有；具体清单仍按后缀解析', () => {
+  assert.equal(loadConfig({ RELAY_COLAMS: 'c', RELAY_ALLOWED_HOSTS: '*' }).allowedHosts, null);
+  assert.equal(loadConfig({ RELAY_COLAMS: 'c', RELAY_ALLOWED_HOSTS: '   ' }).allowedHosts, null);
+  assert.deepEqual(loadConfig({ RELAY_COLAMS: 'c', RELAY_ALLOWED_HOSTS: 'qq.com,*.workbuddy.cn' }).allowedHosts, ['qq.com', 'workbuddy.cn']);
 });
 
 test('loadConfig: 缺省可选变量与非法配置时抛错', () => {
