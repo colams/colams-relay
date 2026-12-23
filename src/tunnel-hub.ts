@@ -268,7 +268,7 @@ export function createTunnelHub(options: TunnelHubOptions): TunnelHub {
       phase = 'closing';
       clearTimers();
       if (target) { target.destroy(); target = null; }
-      log('warn', 'tunnel_error', { code });
+      log('warn', 'tunnel_error', { code, message });
       try {
         if (ws.readyState === WebSocket.OPEN) {
           ws.send(JSON.stringify({ type: 'error', code, message }));
@@ -374,19 +374,40 @@ export function createTunnelHub(options: TunnelHubOptions): TunnelHub {
 
     async function openTarget(): Promise<void> {
       const deadline = Date.now() + limits.connectTimeoutMs;
+      const dnsStartedAt = Date.now();
       let records: LookupRecord[];
       try {
         records = await withTimeout(lookup(host ?? '', { all: true, verbatim: true }), deadline - Date.now());
-      } catch {
+      } catch (err) {
+        const error = err as NodeJS.ErrnoException;
+        log('warn', 'dns_lookup_failed', {
+          durationMs: Date.now() - dnsStartedAt,
+          code: error?.code ?? 'UNKNOWN',
+          message: error?.message ?? '',
+        });
         if (phase === 'connecting') fail('DNS_FAILED', 'Failed to resolve target host');
         return;
       }
+      const dnsMs = Date.now() - dnsStartedAt;
       if (phase !== 'connecting') return;
       if (!Array.isArray(records) || records.length === 0) {
+        log('warn', 'dns_lookup_empty', { durationMs: dnsMs });
         fail('DNS_FAILED', 'Failed to resolve target host');
         return;
       }
+      // DNS 解析结果是 PRIVATE_ADDRESS / DNS_FAILED 排查时最关键的信息，直接带 address+family 落日志。
+      const resolved = records.map((record) => ({
+        address: typeof record?.address === 'string' ? record.address : null,
+        family: record?.family ?? null,
+      }));
+      log('debug', 'dns_lookup_ok', { durationMs: dnsMs, addressCount: records.length, addresses: resolved });
       if (records.length > limits.maxAddressesPerHost) {
+        log('warn', 'dns_too_many_addresses', {
+          durationMs: dnsMs,
+          addressCount: records.length,
+          maxAddressesPerHost: limits.maxAddressesPerHost,
+          addresses: resolved,
+        });
         fail('DNS_FAILED', 'Too many DNS results for target host');
         return;
       }
@@ -396,6 +417,12 @@ export function createTunnelHub(options: TunnelHubOptions): TunnelHub {
         const address = record && record.address;
         if (typeof address !== 'string' || !isPublicAddress(address)) {
           // 解析结果中只要有一个私网/保留地址就整单拒绝，避免只检查第一个的绕过。
+          log('warn', 'private_address_rejected', {
+            durationMs: dnsMs,
+            addressCount: records.length,
+            addresses: resolved,
+            blocked: resolved.filter((r) => r.address === null || !isPublicAddress(r.address)),
+          });
           fail('PRIVATE_ADDRESS', 'Target resolves to a non-public address');
           return;
         }
@@ -406,6 +433,7 @@ export function createTunnelHub(options: TunnelHubOptions): TunnelHub {
       addresses.sort((a, b) => (net.isIP(a) === 4 ? 0 : 1) - (net.isIP(b) === 4 ? 0 : 1));
 
       let lastError: (Error & { code?: string }) | null = null;
+      let attemptCount = 0;
       // 第一个地址给足时间（总预算的 60%），后续地址平分剩余。
       // 避免多 IP 场景每个都分到很少时间、全部擦边超时。
       const firstAttemptBudget = Math.max(1, Math.floor(limits.connectTimeoutMs * 0.6));
@@ -416,11 +444,22 @@ export function createTunnelHub(options: TunnelHubOptions): TunnelHub {
         const attemptTimeout = i === 0
           ? Math.min(firstAttemptBudget, remaining)
           : Math.max(1, Math.floor(remaining / (addresses.length - i)));
+        attemptCount += 1;
+        const attemptStartedAt = Date.now();
         let socket: net.Socket;
         try {
           socket = await withConnectTimeout(connectImpl(addresses[i], port as number, attemptTimeout), attemptTimeout);
         } catch (err) {
           lastError = err as Error & { code?: string };
+          log('debug', 'connect_attempt_failed', {
+            address: addresses[i],
+            attempt: attemptCount,
+            attemptCount: addresses.length,
+            timeoutMs: attemptTimeout,
+            durationMs: Date.now() - attemptStartedAt,
+            code: lastError.code ?? 'UNKNOWN',
+            message: lastError.message,
+          });
           continue;
         }
         if (phase !== 'connecting') { socket.destroy(); return; }
@@ -430,7 +469,12 @@ export function createTunnelHub(options: TunnelHubOptions): TunnelHub {
         attachTarget(socket);
         if (ws.readyState === WebSocket.OPEN) {
           ws.send(JSON.stringify({ type: 'connected' }));
-          log('info', 'connect_ok', { durationMs: Date.now() - openedAt });
+          log('info', 'connect_ok', {
+            durationMs: Date.now() - openedAt,
+            address: addresses[i],
+            attempt: attemptCount,
+            attemptCount: addresses.length,
+          });
         } else {
           socket.destroy();
         }
@@ -438,6 +482,13 @@ export function createTunnelHub(options: TunnelHubOptions): TunnelHub {
       }
 
       if (phase !== 'connecting') return;
+      log('warn', 'connect_attempts_exhausted', {
+        attemptCount,
+        addressCount: addresses.length,
+        lastCode: lastError?.code ?? null,
+        lastMessage: lastError?.message ?? null,
+        durationMs: Date.now() - openedAt,
+      });
       if ((lastError && lastError.code === 'ETIMEDOUT') || Date.now() >= deadline) {
         fail('CONNECT_TIMEOUT', 'Timed out connecting to target');
       } else {

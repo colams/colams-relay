@@ -11,6 +11,7 @@ import type { RawData } from 'ws';
 import { createTunnelHub, isAuthorizedHeader, tokenMatches } from '../src/tunnel-hub.js';
 import type { ConnectTcpFn, LookupFn, LookupRecord } from '../src/tunnel-hub.js';
 import { createLogger } from '../src/logger.js';
+import type { AppLogger } from '../src/logger.js';
 import { LIMITS } from '../src/config.js';
 import type { RelayConfig, RelayLimits } from '../src/config.js';
 
@@ -51,6 +52,18 @@ function silentLogger() {
   return createLogger('silent');
 }
 
+/** 捕获 logger 写出的 JSON 行，供断言日志字段。 */
+function captureLogger(): { logger: AppLogger; events: Array<Record<string, unknown>> } {
+  const events: Array<Record<string, unknown>> = [];
+  const stream = {
+    write(chunk: string | Uint8Array): boolean {
+      events.push(JSON.parse(typeof chunk === 'string' ? chunk : Buffer.from(chunk).toString('utf8')));
+      return true;
+    },
+  } as unknown as NodeJS.WritableStream;
+  return { logger: createLogger('debug', { stdout: stream, stderr: stream }), events };
+}
+
 function rawDataToBuffer(data: RawData): Buffer {
   if (Buffer.isBuffer(data)) return data;
   if (Array.isArray(data)) return Buffer.concat(data);
@@ -62,6 +75,7 @@ interface StartRelayOptions {
   lookup?: LookupFn;
   connectTcp?: ConnectTcpFn;
   limits?: Partial<RelayLimits>;
+  logger?: AppLogger;
 }
 
 async function startRelay(options: StartRelayOptions = {}) {
@@ -71,7 +85,7 @@ async function startRelay(options: StartRelayOptions = {}) {
     lookup: options.lookup ?? publicLookup,
     connectTcp: options.connectTcp,
     limits: options.limits,
-    logger: silentLogger(),
+    logger: options.logger ?? silentLogger(),
   });
   // hub 测试不用 Nest：用一个裸 http.Server 提供 HTTP upgrade 事件。
   const server = http.createServer((_req, res) => {
@@ -357,6 +371,71 @@ test('白名单与 SSRF：host/port 被拒，DNS 私网结果会被整单拒绝�
   result = await connectExpectError(relay, { type: 'connect', host: 'www.qq.com', port: 443 });
   assert.equal(result.error.code, 'DNS_FAILED');
   assert.equal(connectCalls, 0, '上述拒绝路径都不能调用 connectTcp');
+});
+
+test('PRIVATE_ADDRESS 拒绝时日志带完整 DNS 解析结果与 blocked 地址', async () => {
+  const { logger, events } = captureLogger();
+  const records: LookupRecord[] = [
+    { address: PUBLIC_V4, family: 4 },
+    { address: '127.0.0.1', family: 4 },
+  ];
+  const relay = await startRelay({
+    lookup: async () => records,
+    connectTcp: async () => { throw new Error('不应 connect'); },
+    logger,
+  });
+
+  const result = await connectExpectError(relay, { type: 'connect', host: 'www.qq.com', port: 443 });
+  assert.equal(result.error.code, 'PRIVATE_ADDRESS');
+
+  const rejected = events.find((e) => e.event === 'private_address_rejected');
+  assert.ok(rejected, '应记录 private_address_rejected');
+  assert.deepEqual(rejected.addresses, [
+    { address: PUBLIC_V4, family: 4 },
+    { address: '127.0.0.1', family: 4 },
+  ]);
+  assert.deepEqual(rejected.blocked, [{ address: '127.0.0.1', family: 4 }]);
+  assert.equal(rejected.addressCount, 2);
+  assert.equal(rejected.host, 'www.qq.com');
+  assert.equal(rejected.port, 443);
+
+  const lookupOk = events.find((e) => e.event === 'dns_lookup_ok');
+  assert.ok(lookupOk, 'debug 级别应记录 dns_lookup_ok');
+  assert.deepEqual(lookupOk.addresses, rejected.addresses);
+});
+
+test('DNS 失败与连接失败会记录错误码和地址尝试', async () => {
+  const { logger, events } = captureLogger();
+  let mode = 'dns';
+  const lookup: LookupFn = async () => {
+    if (mode === 'dns') throw Object.assign(new Error('dns fail'), { code: 'ENOTFOUND' });
+    return [{ address: PUBLIC_V4, family: 4 }];
+  };
+  const connectTcp: ConnectTcpFn = async () => {
+    throw Object.assign(new Error('refused'), { code: 'ECONNREFUSED' });
+  };
+  const relay = await startRelay({ lookup, connectTcp, logger });
+  const frame = { type: 'connect', host: 'www.qq.com', port: 443 };
+
+  let result = await connectExpectError(relay, frame);
+  assert.equal(result.error.code, 'DNS_FAILED');
+  const dnsFailed = events.find((e) => e.event === 'dns_lookup_failed');
+  assert.ok(dnsFailed);
+  assert.equal(dnsFailed.code, 'ENOTFOUND');
+  assert.equal(dnsFailed.message, 'dns fail');
+  assert.equal(typeof dnsFailed.durationMs, 'number');
+
+  mode = 'ok';
+  result = await connectExpectError(relay, frame);
+  assert.equal(result.error.code, 'CONNECT_FAILED');
+  const attempt = events.find((e) => e.event === 'connect_attempt_failed');
+  assert.ok(attempt);
+  assert.equal(attempt.address, PUBLIC_V4);
+  assert.equal(attempt.code, 'ECONNREFUSED');
+  assert.equal(attempt.message, 'refused');
+  const exhausted = events.find((e) => e.event === 'connect_attempts_exhausted');
+  assert.ok(exhausted);
+  assert.equal(exhausted.lastCode, 'ECONNREFUSED');
 });
 
 test('允许所有域名（RELAY_ALLOWED_HOSTS 未设置 / *）：任意公网域名通过，IP 字面量与端口白名单仍生效', async () => {

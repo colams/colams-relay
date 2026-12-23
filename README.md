@@ -26,7 +26,7 @@ relay/
   src/host-policy.ts          主机名规范化与后缀白名单
   src/ip.ts                   公网 IP 判断（IPv4 + IPv6 + IPv4-mapped）
   src/logger.ts               一行一条 JSON 日志
-  test/*.spec.ts              Vitest：5 个文件、40 项测试
+  test/*.spec.ts              Vitest：5 个文件、42 项测试
   Dockerfile                  多阶段构建
 ~~~
 
@@ -47,7 +47,7 @@ curl -sS http://127.0.0.1:8000/api-json | jq '.info.title'
 开发时可用 `npm run start:dev`。只有 `RELAY_COLAMS` 是建议设置的；不设 `RELAY_TOKEN` 时只靠 `X-Relay-Colams` 门禁。
 
 ~~~bash
-npm test               # 40 项，5 个文件，不需要外网
+npm test               # 42 项，5 个文件，不需要外网
 npm run typecheck      # tsc --noEmit（src + test）
 ~~~
 
@@ -133,6 +133,23 @@ qq.com,gtimg.com,gtimg.cn,qlogo.cn,weixin.qq.com,weixin.com,wechat.com,qpic.cn,t
 | `INTERNAL_ERROR` | 未预期的服务端错误 | 1011 |
 
 > 超过 maxPayload（32 KiB）的消息由 `ws` 库以 close code 1009 关闭，不走上面的 JSON error 帧。
+
+### 诊断日志（DNS / 连接）
+
+日志是一行一条 JSON。`LOG_LEVEL=debug` 时还会输出每次解析与连接尝试；所有隧道事件都带 `conn` / `host` / `port`，不会输出 token、`X-Relay-Colams` 或代理凭据。
+
+| event | level | 字段 | 说明 |
+| --- | --- | --- | --- |
+| `dns_lookup_ok` | debug | `addresses:[{address,family}]`, `addressCount`, `durationMs` | DNS 解析成功，记录完整结果 |
+| `dns_lookup_failed` | warn | `code`, `message`, `durationMs` | DNS 抛错 / 超时（如 `ENOTFOUND`、`ETIMEDOUT`） |
+| `dns_lookup_empty` | warn | `durationMs` | 解析结果为空 |
+| `dns_too_many_addresses` | warn | `addresses`, `addressCount`, `maxAddressesPerHost` | 结果超过上限 |
+| `private_address_rejected` | warn | `addresses`（完整解析结果）, `blocked`（被判非公网的项）, `addressCount`, `durationMs` | 触发 `PRIVATE_ADDRESS`；`addresses` 里就是 relay 实际拿到的 IP |
+| `connect_attempt_failed` | debug | `address`, `attempt`, `attemptCount`, `timeoutMs`, `durationMs`, `code`, `message` | 单个地址连接失败 |
+| `connect_attempts_exhausted` | warn | `attemptCount`, `addressCount`, `lastCode`, `lastMessage`, `durationMs` | 所有地址都试完，随后发 `CONNECT_TIMEOUT` / `CONNECT_FAILED` |
+| `connect_ok` | info | `address`, `attempt`, `attemptCount`, `durationMs` | 连上目标，带实际选中的地址 |
+
+> 排查 `PRIVATE_ADDRESS`：看 `private_address_rejected.addresses` 与 `blocked`，那是 relay 侧 DNS 实际返回的全部结果（含 family）。
 
 ### 资源限制与行为（`src/config.ts` 的 `LIMITS`）
 
