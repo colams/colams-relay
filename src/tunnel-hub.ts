@@ -406,11 +406,16 @@ export function createTunnelHub(options: TunnelHubOptions): TunnelHub {
       addresses.sort((a, b) => (net.isIP(a) === 4 ? 0 : 1) - (net.isIP(b) === 4 ? 0 : 1));
 
       let lastError: (Error & { code?: string }) | null = null;
+      // 第一个地址给足时间（总预算的 60%），后续地址平分剩余。
+      // 避免多 IP 场景每个都分到很少时间、全部擦边超时。
+      const firstAttemptBudget = Math.max(1, Math.floor(limits.connectTimeoutMs * 0.6));
       for (let i = 0; i < addresses.length; i += 1) {
         if (phase !== 'connecting') return;
         const remaining = deadline - Date.now();
         if (remaining <= 0) break;
-        const attemptTimeout = Math.max(1, Math.floor(remaining / (addresses.length - i)));
+        const attemptTimeout = i === 0
+          ? Math.min(firstAttemptBudget, remaining)
+          : Math.max(1, Math.floor(remaining / (addresses.length - i)));
         let socket: net.Socket;
         try {
           socket = await withConnectTimeout(connectImpl(addresses[i], port as number, attemptTimeout), attemptTimeout);

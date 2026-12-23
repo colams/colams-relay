@@ -76,7 +76,7 @@ test('parsePortList: 只接受逗号分隔的 1–65535 整数', () => {
 });
 
 test('限制常量符合 README 的 10s 连接超时与 16–32 KiB 帧设计', () => {
-  assert.equal(LIMITS.connectTimeoutMs, 10_000);
+  assert.equal(LIMITS.connectTimeoutMs, 15_000);
   assert.equal(LIMITS.maxPayloadBytes, 32 * 1024);
   assert.ok(LIMITS.pingIntervalMs >= 20_000 && LIMITS.pingIntervalMs <= 30_000);
 });

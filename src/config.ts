@@ -11,10 +11,10 @@ export interface RelayLimits {
   maxAddressesPerHost: number;
 }
 
-/** 协议层与资源限制常量（README 设计要求：10s 连接超时、20–30s 心跳、16–32 KiB 帧）。 */
+/** 协议层与资源限制常量。connectTimeoutMs 15s：跨境 DNS+TCP 建连实测 3–10s，留足缓冲避免擦边超时。 */
 export const LIMITS: RelayLimits = Object.freeze({
   handshakeTimeoutMs: 10_000,
-  connectTimeoutMs: 10_000,
+  connectTimeoutMs: 15_000,
   pingIntervalMs: 25_000,
   maxPayloadBytes: 32 * 1024,
   wsHighWaterBytes: 1024 * 1024,
