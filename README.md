@@ -1,9 +1,7 @@
-# relay — Koyeb 端 WebSocket 原始 TCP 中继（NestJS）
+# relay — WebSocket 原始 TCP 中继（NestJS）
 
-Koyeb Web Service 端：在 443 上接受 WebSocket `/tunnel`，经 `X-Relay-Colams`（以及可选的 Bearer Token）鉴权、目标域名/端口校验和私网检查后，把 WebSocket 二进制帧还原成到目标服务器的原始 TCP 字节流。它不解密 TLS。
+在 443 上接受 WebSocket `/tunnel`，经 `X-Relay-Colams`（以及可选的 Bearer Token）鉴权、目标域名/端口校验和私网检查后，把 WebSocket 二进制帧还原成到目标服务器的原始 TCP 字节流。它不解密 TLS。
 
-- 在线文档/契约入口与使用示例：[docs/中继使用文档.md](../docs/中继使用文档.md)
-- 桌面端及内置 local-proxy：[desktop/README.md](../desktop/README.md)、[docs/本机代理实现文档.md](../docs/本机代理实现文档.md)
 
 ## 技术栈与目录
 
@@ -95,7 +93,7 @@ qq.com,gtimg.com,gtimg.cn,qlogo.cn,weixin.qq.com,weixin.com,wechat.com,qpic.cn,t
 
 - 只有一份由 controller/DTO 装饰器生成的 OpenAPI 文档；Knife4j 读取同一份 `/api-json`。`RELAY_DOCS_ENABLED=false` 时这些路径不再挂载（404）。
 - OpenAPI 里声明了 `relay-token` HTTP Bearer securityScheme；`X-Relay-Colams` 没有作为 securityScheme 建模。Swagger UI 的 **Authorize** 只能设 Bearer，不会自动带 `X-Relay-Colams`。
-- **Swagger / Knife4j 的 Try it out 不能做 WebSocket Upgrade**：普通 HTTP 打到 `/tunnel` 时，带对 colams 才会得到 426。不带 colams 的 Try it out 会先被门禁拦成 403。真正调用请用「隧道协议」或 [docs/中继使用文档.md](../docs/中继使用文档.md) 里的 Node `ws` 示例。
+- **Swagger / Knife4j 的 Try it out 不能做 WebSocket Upgrade**：普通 HTTP 打到 `/tunnel` 时，带对 colams 才会得到 426。不带 colams 的 Try it out 会先被门禁拦成 403。真正调用请使用「隧道协议 v1」中的握手流程。
 - 因 `@All()` 会把 `/tunnel` 展开成 7 个 HTTP method；它们都只是 426 的文档化视图，不影响 WebSocket 入口。
 
 ## 隧道协议 v1
@@ -243,9 +241,7 @@ curl -sS "$BASE/api-json" | jq '.info, (.paths | keys)'   # 含 /healthz 与 /tu
 
 ## 已知问题（审计）
 
-审计发现两个 relay 运行时缺陷，当前代码尚未修复（详见 [docs/relay-审计报告-2026-12-22.md](../docs/relay-审计报告-2026-12-22.md)）：
+审计发现两个 relay 运行时缺陷，当前代码尚未修复：
 
 - **F1（高）**：有活动 WebSocket 时，`SIGTERM` / `app.close()` 会挂在 HTTP server close，必须等连接超时，不能按预期发 1001 并优雅退出。
 - **F2（中）**：持续 client→target 背压时，`ws.pause()` 连 pong 也读不进来，25–50s 后心跳会误杀本来健康的连接。
-
-复现脚本见 [docs/relay-audit-repro/README.md](../docs/relay-audit-repro/README.md)。
