@@ -1,0 +1,9 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "colams-relay",
+  "main": "src/worker/index.ts",
+  "compatibility_date": "2026-12-23",
+  "observability": {
+    "enabled": true
+  }
+}

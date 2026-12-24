@@ -1,0 +1,9 @@
+# 复制为 .dev.vars（已 gitignore），用于 `npm run dev:worker` 本地开发。
+# 部署时用 `npx wrangler secret put RELAY_COLAMS` 设置真实值。
+RELAY_COLAMS=change-me
+# RELAY_TOKEN=
+# RELAY_ALLOWED_HOSTS=qq.com,gtimg.com
+# RELAY_ALLOWED_PORTS=443,80
+# RELAY_MAX_CONNS=256
+# LOG_LEVEL=info
+# RELAY_DOCS_ENABLED=true

@@ -1,9 +1,57 @@
-# relay — WebSocket 原始 TCP 中继（NestJS）
+# relay — WebSocket 原始 TCP 中继
 
 在 443 上接受 WebSocket `/tunnel`，经 `X-Relay-Colams`（以及可选的 Bearer Token）鉴权、目标域名/端口校验和私网检查后，把 WebSocket 二进制帧还原成到目标服务器的原始 TCP 字节流。它不解密 TLS。
 
+本仓库有两个实现，共用同一套协议 v1 与大多数环境变量：
 
-## 技术栈与目录
+- **Cloudflare Workers 版**：`src/worker/`、`wrangler.jsonc`，见下方「Cloudflare Workers 版」。
+- **NestJS / Node.js 版**：`src/main.ts` 等，见「NestJS 版：技术栈与目录」「NestJS 版：本地运行」「NestJS 版：部署到 Koyeb」。
+
+## Cloudflare Workers 版
+
+Worker 入口是 `src/worker/index.ts`：`fetch` 直接接受 WebSocket Upgrade（`WebSocketPair`），用
+`cloudflare:sockets.connect()` 连接经过 DNS 校验的 IP，把 WebSocket 二进制帧还原为原始 TCP 字节。
+不依赖 NestJS，也不需要 `ws` 或 `node:http` 的 `upgrade` 事件。
+
+~~~text
+src/worker/index.ts      Worker 入口：接上 cloudflare:sockets / node:dns 适配器
+src/worker/app.ts        fetch 路由、X-Relay-Colams/Bearer 门禁、101 升级响应
+src/worker/tunnel.ts     协议 v1 状态机：DNS 校验、多地址连接、流式转发
+src/worker/tcp.ts        cloudflare:sockets.connect() + node:dns(DoH) 适配
+src/worker/auth.ts       Web Crypto 的常量时间比较
+src/worker/docs.ts       最小 /api-json 与 /api 页面
+src/worker/logger.ts     Workers console 一行 JSON 日志
+test/worker-*.spec.ts    Worker 单测（假 WebSocket/TCP，不发外网）
+wrangler.jsonc           Workers 配置（compatibility_date 2026-12-23）
+~~~
+
+### 本地检查与部署
+
+~~~bash
+npm ci
+npm run typecheck         # Node + Workers 两套类型检查
+npm test                  # Node 版 42 项 + Worker 版 19 项
+npm run build:worker      # wrangler deploy --dry-run --outdir dist-worker
+~~~
+
+本地开发前把 `.dev.vars.example` 复制为 `.dev.vars`，填入 `RELAY_COLAMS` 后运行 `npm run dev:worker`。
+部署时先 `npx wrangler secret put RELAY_COLAMS`（以及可选的 `RELAY_TOKEN`），再运行 `npm run deploy:worker`。
+`wrangler.jsonc` 使用 `compatibility_date = 2026-12-23`，该日期默认启用 Workers 的 Node.js 兼容层，
+`node:dns`（DoH）和 `node:net`/`node:url` 可以直接用。
+
+### 与 NestJS 版的行为差异
+
+- 协议 v1 不变：先文本 `{"type":"connect","host":"...","port":443}`，收到 `{"type":"connected"}` 后用二进制帧转发原始 TCP 字节；错误帧结构也不变。
+- `RELAY_MAX_CONNS` 在 Workers 版**不强制**：多个 isolate 没有共享计数；未引入 Durable Object。需要全局硬上限时自行加 DO / Rate Limiting 绑定。
+- Workers WebSocket API 不提供 `ping/pong` 与 `bufferedAmount`。因此**没有服务端 WS 心跳**；client→target 写入改为 `WritableStreamDefaultWriter` 串行化，待写字节超过 `wsHighWaterBytes`（1 MiB）时发送新增错误 `BACKPRESSURE` 并以 1013 关闭。
+- 平台单条入站消息上限是 32 MiB；本版在应用层检查 `LIMITS.maxPayloadBytes`（32 KiB），超限以 1009 关闭且不发错误帧。出站仍按 32 KiB 切片。
+- 文档入口简化：只有 `/api-json` 与 `/api`（最小 HTML），不提供 Swagger UI / Knife4j / `/api-yaml`；`RELAY_DOCS_ENABLED=false` 时两者 404。
+- Worker 出站 TCP 不能连 Cloudflare IP 段、私网、localhost，25 端口被封；剩下公网地址可用。运行时更新最多给旧连接约 20 分钟，之后会断开，客户端需把隧道当作可重连的短生命周期连接。
+- 免费计划是 10 ms CPU/invocation、128 MB 内存；生产应评估 Workers Paid。
+
+
+
+## NestJS 版：技术栈与目录
 
 - Node.js >= 22，NestJS 12（`@nestjs/common` / `@nestjs/core` / `@nestjs/platform-express`），TypeScript
 - `ws`：在 Nest 的 HTTP server 的 `upgrade` 事件上处理 WebSocket 隧道
@@ -11,7 +59,7 @@
 - Vitest；`npm run build` 通过 Nest CLI 输出 `dist/main.js`
 
 ~~~text
-relay/
+./
   src/main.ts                 读配置 → 创建 Nest → colams 门禁 → 文档 → 监听 0.0.0.0:$PORT
   src/app.module.ts           DynamicModule：controllers + RELAY_CONFIG + RelayService
   src/relay.service.ts        启动时把 TunnelHub.handleUpgrade 挂到 http.Server 的 'upgrade'
@@ -28,10 +76,9 @@ relay/
   Dockerfile                  多阶段构建
 ~~~
 
-## 本地运行
+## NestJS 版：本地运行
 
 ~~~bash
-cd relay
 npm ci
 npm run build
 RELAY_COLAMS='local-colams' PORT=8000 npm run start:prod
@@ -45,8 +92,8 @@ curl -sS http://127.0.0.1:8000/api-json | jq '.info.title'
 开发时可用 `npm run start:dev`。只有 `RELAY_COLAMS` 是建议设置的；不设 `RELAY_TOKEN` 时只靠 `X-Relay-Colams` 门禁。
 
 ~~~bash
-npm test               # 42 项，5 个文件，不需要外网
-npm run typecheck      # tsc --noEmit（src + test）
+npm test               # 61 项，7 个文件，不需要外网（Node 42 + Worker 19）
+npm run typecheck      # tsconfig.json + tsconfig.worker.json
 ~~~
 
 测试注入假 DNS、本地 echo TCP server 和本地 WebSocket，不发出外网连接。覆盖：token/401、域名白名单与默认全放行、端口白名单、全部 DNS 结果的私网检查、带 URL 分隔符的 host、协议误用错误码、`X-Relay-Colams` 门禁与文档豁免、超时、最大并发、32 KiB 分帧、心跳，以及 Nest HTTP、Swagger UI、`/api-json`、Knife4j 的 e2e。
@@ -55,14 +102,14 @@ npm run typecheck      # tsc --noEmit（src + test）
 
 | 变量 | 必填 | 默认 | 说明 |
 | --- | --- | --- | --- |
-| `PORT` | 否 | `8000` | Koyeb 注入的端口。进程固定监听 `0.0.0.0:$PORT`。 |
+| `PORT` | 否 | `8000` | 仅 NestJS 版使用；Koyeb 注入的端口。进程固定监听 `0.0.0.0:$PORT`。 |
 | `RELAY_COLAMS` | 否 | `colams` | **唯一建议设置的变量**。除豁免路径外的所有 HTTP 请求与 WebSocket Upgrade 必须带 `X-Relay-Colams: <值>`，否则 403。空白值启动失败；建议用 Koyeb Secret 设成随机值。 |
 | `RELAY_TOKEN` | 否 | 未设置 | 可选。非空且不含空白即可（没有最小长度）。设置后 `/tunnel` 升级还必须带 `Authorization: Bearer <RELAY_TOKEN>`；不设置则跳过 Bearer 校验，只有 colams 门禁。 |
 | `RELAY_ALLOWED_HOSTS` | 否 | 允许所有合法域名 | 逗号分隔的域名**后缀**；`qq.com` 同时匹配 `qq.com` 与 `*.qq.com`；也接受 `.qq.com` / `*.qq.com`。不接受 IP 字面量。**不设置（或设为 `*` / 空值）时允许所有合法域名**；设置具体清单时只允许清单内的域名及其子域。 |
 | `RELAY_ALLOWED_PORTS` | 否 | `443,80` | 逗号分隔的目标端口（1–65535 的整数）。 |
-| `RELAY_MAX_CONNS` | 否 | `256` | 同时活动的 WebSocket 隧道上限；超限的新升级返回 HTTP 503（带 `Retry-After: 5`）。 |
+| `RELAY_MAX_CONNS` | 否 | `256` | 仅 NestJS 版强制：同时活动的 WebSocket 隧道上限；超限的新升级返回 HTTP 503（带 `Retry-After: 5`）。 |
 | `LOG_LEVEL` | 否 | `info` | `debug` / `info` / `warn` / `error` / `silent`。 |
-| `RELAY_DOCS_ENABLED` | 否 | `true` | 是否挂载 Swagger UI、`/api-json` 与 Knife4j；`false` 时这些路径 404。 |
+| `RELAY_DOCS_ENABLED` | 否 | `true` | NestJS 版挂载 Swagger UI、`/api-json` 与 Knife4j；Workers 版只保留 `/api-json` 与 `/api`；`false` 时这些路径 404。 |
 
 **最小配置**：只设 `RELAY_COLAMS=<随机值>` 即可启动；请求带 `X-Relay-Colams: <同样的值>`。默认 `colams` 很弱，只适合当过滤误扫的门槛。
 
@@ -129,6 +176,7 @@ qq.com,gtimg.com,gtimg.cn,qlogo.cn,weixin.qq.com,weixin.com,wechat.com,qpic.cn,t
 | `UNEXPECTED_TEXT` | `connected` 之后发了文本帧（只允许二进制帧） | 1002 |
 | `TARGET_ERROR` | 建连后目标侧 socket 出错 | 1011 |
 | `INTERNAL_ERROR` | 未预期的服务端错误 | 1011 |
+| `BACKPRESSURE`（仅 Workers 版） | client→target 待写队列超过 `wsHighWaterBytes`；见「与 NestJS 版的行为差异」 | 1013 |
 
 > 超过 maxPayload（32 KiB）的消息由 `ws` 库以 close code 1009 关闭，不走上面的 JSON error 帧。
 
@@ -164,7 +212,7 @@ qq.com,gtimg.com,gtimg.cn,qlogo.cn,weixin.qq.com,weixin.com,wechat.com,qpic.cn,t
 
 SSRF 关键点：先对**所有** DNS 结果做 `isPublicAddress`；任一不通过就整单拒绝；随后用已校验的 **IP**（不再 hostname）调用 `net.connect`，避免二次解析。host 规范化用 `domainToASCII`，并先拒绝 `/ : ? @` 等 URL 分隔字符与 IP 字面量。
 
-## 部署到 Koyeb
+## NestJS 版：部署到 Koyeb
 
 Koyeb 会注入 `$PORT`；`src/main.ts` 监听 `0.0.0.0:$PORT`。`Dockerfile` 是多阶段构建：build 阶段 `npm ci && npm run build`，runtime 阶段仅生产依赖并以非 root 的 `node` 用户运行 `node dist/main.js`。
 
@@ -173,31 +221,31 @@ Koyeb 会注入 `$PORT`；`src/main.ts` 监听 `0.0.0.0:$PORT`。`Dockerfile` �
 | Koyeb 配置项 | 值 |
 | --- | --- |
 | Builder | **Dockerfile** |
-| Work directory | **`relay`**（必须覆盖；不要留在仓库根） |
+| Work directory | **`/`（仓库根）**——本独立仓库的根目录就是应用根，不能再填 `relay` |
 | Dockerfile path | `Dockerfile`（相对 Work directory） |
 | Port / protocol | `8000` / HTTP |
 | Route | `/` → 8000 |
 | Health check | HTTP GET `/healthz` |
 | Environment | `RELAY_COLAMS=<随机值>`（另可设 `RELAY_TOKEN`、`RELAY_ALLOWED_HOSTS` 供桌面端/收紧域名） |
 
-**这是最容易失败的一步**：仓库根没有 Dockerfile 也没有 package.json；Work directory 留在 `/` 时，日志往往停在 clone 后的 `HEAD is now at ...` 就直接 `Build failed`。默认 Buildpack 也不行。用 GitHub 集成时必须选 Dockerfile builder 并把 Work directory 指向 `relay`。
+**注意**：本仓库的根目录就是应用根（Dockerfile 与 package.json 均在根目录）。用 GitHub 集成时选 Dockerfile builder，Work directory 留在 `/`。
 
 环境变量的 **Name** 必须是 `RELAY_COLAMS`，不是 `x-relay-colams`。`x-relay-colams` 是 HTTP Header 名；Koyeb 会以 `must be a valid environment variable name` 拒绝含连字符的变量名。
 
-### 用 Koyeb CLI 直接上传 `relay/` 目录
+### 用 Koyeb CLI 直接上传仓库根目录
 
 ~~~bash
 brew install koyeb/tap/koyeb
 koyeb login
 
 # 建议随机：只生成一个 colams 门禁 secret
-mkdir -p ~/.config/koyeb-proxy
+mkdir -p ~/.config/colams-relay
 umask 077
-openssl rand -hex 24 > ~/.config/koyeb-proxy/relay-colams
-koyeb secrets create relaycolams --value-from-stdin < ~/.config/koyeb-proxy/relay-colams
+openssl rand -hex 24 > ~/.config/colams-relay/relay-colams
+koyeb secrets create relaycolams --value-from-stdin < ~/.config/colams-relay/relay-colams
 
 # 当前服务为 colams/relay；region 例如 was / fra
-koyeb deploy ./relay colams/relay \\
+koyeb deploy . colams/relay \\
   --type web \\
   --archive-builder docker \\
   --regions was \\
@@ -208,7 +256,7 @@ koyeb deploy ./relay colams/relay \\
   --wait
 ~~~
 
-- CLI 上传的目录就是构建上下文，所以用 `./relay`，不需要 Work directory 覆盖。
+- CLI 上传的目录就是构建上下文，所以在仓库根目录用 `.`，不需要 Work directory 覆盖。
 - 如要用桌面端：另建一个 `RELAY_TOKEN` secret（例如 `koyeb secrets create relaytoken ...`），并在 deploy 时加 `--env 'RELAY_TOKEN={{secret.relaytoken}}'`；桌面界面填同一个 token（relay 不设 `RELAY_TOKEN` 时桌面端可留空）。
 - 免费/旧 Starter 只能选 FRA / WAS；付费区域先测延迟。
 - 文档默认开启；不需要在线文档时设 `RELAY_DOCS_ENABLED=false`。

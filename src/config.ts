@@ -113,7 +113,7 @@ function parseBoolean(raw: string | undefined, name: string, fallback: boolean):
  *   设置具体逗号分隔的后缀清单时，只允许清单内的域名及其子域。
  * 任何非法配置都会抛出错误，由 main.ts 打印后退出。
  */
-export function loadConfig(env: NodeJS.ProcessEnv = process.env): RelayConfig {
+export function loadConfig(env: Record<string, string | undefined> = process.env): RelayConfig {
   const port = parsePositiveInt(env.PORT, 'PORT', 8000);
   if (port > 65535) throw new Error('PORT 必须是 1–65535 的整数');
 
