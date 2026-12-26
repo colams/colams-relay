@@ -53,15 +53,17 @@ Pages 项目必须开启 **Advanced mode**（输出目录含 `_worker.js`），�
 | Compatibility date | `2026-12-26`（该日期默认启用 `nodejs_compat`，供 `node:dns` 使用） |
 | Environment variables | `RELAY_COLAMS=<随机值>`；可选 `RELAY_TOKEN`、`RELAY_ALLOWED_HOSTS`、`RELAY_ALLOWED_PORTS`、`LOG_LEVEL`、`RELAY_DOCS_ENABLED` |
 
-CLI 方式创建项目和部署：
+> **构建命令与构建输出不能留空**：如果两者为空，Pages 会跳过构建、直接把仓库根目录上传为静态文件，此时根目录没有 `_worker.js`，Advanced mode 不会启用，所有路由 404，且仓库源码会被当作静态资源公开。必须以 `dist-pages` 作为构建输出目录。
+
+CLI 方式创建项目和部署（项目名与线上 `colams-relay.pages.dev` 对齐）：
 
 ~~~bash
-npx wrangler pages project create colams-relay-pages \
+npx wrangler pages project create colams-relay \
   --production-branch feat/cloudflare-pages \
   --compatibility-date 2026-12-26 \
   --compatibility-flags nodejs_compat
 
-npm run deploy:pages      # build:pages + wrangler pages deploy dist-pages --project-name colams-relay-pages
+npm run deploy:pages      # build:pages + wrangler pages deploy dist-pages --project-name colams-relay
 ~~~
 
 > `wrangler pages dev` / `wrangler pages deploy` 只接受项目根的标准 `wrangler.jsonc`，不支持 `--config` 自定义路径；因此本地打包用 `wrangler deploy --dry-run` 输出到临时目录，再由 `scripts/build-pages.mjs` 组装成 `dist-pages/_worker.js`。

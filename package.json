@@ -1,5 +1,5 @@
 {
-  "name": "colams-relay-pages",
+  "name": "colams-relay",
   "version": "0.2.0",
   "private": true,
   "description": "Cloudflare Pages (Advanced mode) 与 Koyeb/NestJS 版：WebSocket 原始 TCP 中继",
@@ -18,7 +18,7 @@
     "typecheck:pages": "tsc --noEmit -p tsconfig.pages.json",
     "build:pages": "node scripts/build-pages.mjs",
     "dev:pages": "npm run build:pages && wrangler pages dev dist-pages --compatibility-date 2026-12-26 --compatibility-flags nodejs_compat",
-    "deploy:pages": "npm run build:pages && wrangler pages deploy dist-pages --project-name colams-relay-pages",
+    "deploy:pages": "npm run build:pages && wrangler pages deploy dist-pages --project-name colams-relay",
     "test:pages": "vitest run test/pages-app.spec.ts test/pages-tunnel.spec.ts"
   },
   "dependencies": {
