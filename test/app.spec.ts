@@ -117,7 +117,7 @@ describe('NestJS relay HTTP + Swagger/Knife4j', () => {
   it('Nest 的 http.Server 确实把 WebSocket upgrade 交给了 TunnelHub', async () => {
     const rejected = await new Promise<number | undefined>((resolve) => {
       const ws = new WebSocket(wsUrl, { headers: { 'X-Relay-Colams': config.colams, Authorization: 'Bearer wrong' } });
-      ws.on('unexpected-response', (req, res) => {
+      ws.on('unexpected-response', (_req, res) => {
         res.resume();
         ws.terminate();
         resolve(res.statusCode);
@@ -142,7 +142,7 @@ describe('NestJS relay HTTP + Swagger/Knife4j', () => {
   it('WebSocket upgrade 缺少 X-Relay-Colams → 403（即使 Bearer 正确）', async () => {
     const status = await new Promise<number | undefined>((resolve) => {
       const ws = new WebSocket(wsUrl, { headers: { Authorization: `Bearer ${config.token}` } });
-      ws.on('unexpected-response', (req, res) => {
+      ws.on('unexpected-response', (_req, res) => {
         res.resume();
         ws.terminate();
         resolve(res.statusCode);

@@ -13,9 +13,6 @@ export function colamsMatches(provided: unknown, expected: string): boolean {
   return crypto.timingSafeEqual(a, b);
 }
 
-/** 兼容既有导入：路径豁免规则位于 path-policy，供 Node 与 Worker 入口共用。 */
-export { isColamsExemptPath };
-
 /**
  * 在挂载 Swagger/Knife4j 和 Nest 路由之前调用，保证除 `/healthz` 与 Swagger/Knife4j 文档
  * 入口/静态资源外的 HTTP 请求都先过 X-Relay-Colams 门禁。

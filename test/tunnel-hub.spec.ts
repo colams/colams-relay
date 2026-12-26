@@ -216,7 +216,7 @@ function wsHandshakeStatus(url: string, headers: Record<string, string> = {}, wi
       ws.terminate();
       reject(new Error('等待 WebSocket 升级结果超时'));
     }, 2000);
-    ws.on('unexpected-response', (req, res) => {
+    ws.on('unexpected-response', (_req, res) => {
       res.resume();
       if (settled) return;
       settled = true;

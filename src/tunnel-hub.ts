@@ -8,7 +8,8 @@ import type { RawData } from 'ws';
 
 import { LIMITS } from './config.js';
 import type { RelayConfig, RelayLimits } from './config.js';
-import { COLAMS_HEADER, colamsMatches, isColamsExemptPath } from './colams-gate.js';
+import { COLAMS_HEADER, colamsMatches } from './colams-gate.js';
+import { isColamsExemptPath } from './path-policy.js';
 import { canonicalizeHost, isHostAllowed } from './host-policy.js';
 import { isPublicAddress } from './ip.js';
 import { createLogger } from './logger.js';

@@ -1,5 +1,9 @@
 node_modules
 dist
+dist-pages
+.pages-build-tmp
+.wrangler
+.workbuddy
 coverage
 test
 *.tsbuildinfo

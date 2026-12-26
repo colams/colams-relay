@@ -85,7 +85,7 @@ npm run deploy:pages      # build:pages + wrangler pages deploy dist-pages --pro
 - Vitest；`npm run build` 通过 Nest CLI 输出 `dist/main.js`
 
 ~~~text
-relay/
+./
   src/main.ts                 读配置 → 创建 Nest → colams 门禁 → 文档 → 监听 0.0.0.0:$PORT
   src/app.module.ts           DynamicModule：controllers + RELAY_CONFIG + RelayService
   src/relay.service.ts        启动时把 TunnelHub.handleUpgrade 挂到 http.Server 的 'upgrade'
@@ -195,7 +195,7 @@ qq.com,gtimg.com,gtimg.cn,qlogo.cn,weixin.qq.com,weixin.com,wechat.com,qpic.cn,t
 | `PORT_NOT_ALLOWED` | 端口不在 `RELAY_ALLOWED_PORTS` 内 | 1008 |
 | `DNS_FAILED` | DNS 失败、超时、无结果或结果过多（> 16 条） | 1008 |
 | `PRIVATE_ADDRESS` | DNS 的任一解析结果不是公网地址 | 1008 |
-| `CONNECT_TIMEOUT` | 目标 TCP 连接在 10s 总预算内未成功 | 1008 |
+| `CONNECT_TIMEOUT` | 目标 TCP 连接在 15s 总预算内未成功 | 1008 |
 | `CONNECT_FAILED` | 目标 TCP 连接失败（非超时） | 1008 |
 | `HANDSHAKE_TIMEOUT` | Upgrade 后 10s 内没有 `connect` 首帧 | 1008 |
 | `NOT_CONNECTED` | 收到 `connected` 之前发了数据帧 | 1002 |

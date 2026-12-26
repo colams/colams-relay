@@ -32,7 +32,6 @@ export type ConnectTcpFn = (
 
 /** Workers WebSocket 中本状态机实际使用的部分；测试里可以用假对象实现。 */
 export interface RelayWebSocket {
-  readonly readyState: number;
   binaryType: string;
   accept(): void;
   send(message: string | ArrayBuffer | ArrayBufferView): void;
@@ -49,7 +48,6 @@ export interface TunnelOptions {
   connectionId?: string;
 }
 
-const WS_OPEN = 1;
 const textEncoder = new TextEncoder();
 
 type CodedError = Error & { code?: string };
@@ -66,7 +64,7 @@ function errorMessage(err: unknown): string {
   return err instanceof Error ? err.message : String(err);
 }
 
-export function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
+function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   return Promise.race([
     promise,

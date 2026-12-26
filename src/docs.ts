@@ -4,7 +4,6 @@ import { knife4jSetup } from 'nestjs-knife4j-plus';
 
 export const SWAGGER_UI_PATH = 'api';
 export const OPENAPI_JSON_PATH = '/api-json';
-export const KNIFE4J_UI_PATH = '/doc.html';
 
 const DESCRIPTION = [
   'Koyeb 端 WebSocket 原始 TCP 中继的 API 文档。',
@@ -20,7 +19,7 @@ const DESCRIPTION = [
   '4. 失败时会收到 `{"type":"error","code":"...","message":"..."}`，随后连接关闭。',
   '',
   '> Swagger UI 的 Try it out 不能完成 WebSocket Upgrade；请用 Node `ws`、wscat 或 local-proxy。',
-  '> 完整说明见仓库的 `docs/中继使用文档.md` 与 `relay/README.md`。',
+  '> 完整说明见仓库根目录的 `README.md`。',
 ].join('\n');
 
 /**
