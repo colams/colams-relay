@@ -55,15 +55,15 @@ Pages 项目必须开启 **Advanced mode**（输出目录含 `_worker.js`），�
 
 > **构建命令与构建输出不能留空**：如果两者为空，Pages 会跳过构建、直接把仓库根目录上传为静态文件，此时根目录没有 `_worker.js`，Advanced mode 不会启用，所有路由 404，且仓库源码会被当作静态资源公开。必须以 `dist-pages` 作为构建输出目录。
 
-CLI 方式创建项目和部署（项目名与线上 `colams-relay.pages.dev` 对齐）：
+CLI 方式创建项目和部署（项目名与线上 `cloudflare-relay.pages.dev` 对齐）：
 
 ~~~bash
-npx wrangler pages project create colams-relay \
+npx wrangler pages project create cloudflare-relay \
   --production-branch feat/cloudflare-pages \
   --compatibility-date 2026-12-26 \
   --compatibility-flags nodejs_compat
 
-npm run deploy:pages      # build:pages + wrangler pages deploy dist-pages --project-name colams-relay
+npm run deploy:pages      # build:pages + wrangler pages deploy dist-pages --project-name cloudflare-relay
 ~~~
 
 > `wrangler pages dev` / `wrangler pages deploy` 只接受项目根的标准 `wrangler.jsonc`，不支持 `--config` 自定义路径；因此本地打包用 `wrangler deploy --dry-run` 输出到临时目录，再由 `scripts/build-pages.mjs` 组装成 `dist-pages/_worker.js`。
@@ -267,10 +267,10 @@ brew install koyeb/tap/koyeb
 koyeb login
 
 # 建议随机：只生成一个 colams 门禁 secret
-mkdir -p ~/.config/colams-relay
+mkdir -p ~/.config/cloudflare-relay
 umask 077
-openssl rand -hex 24 > ~/.config/colams-relay/relay-colams
-koyeb secrets create relaycolams --value-from-stdin < ~/.config/colams-relay/relay-colams
+openssl rand -hex 24 > ~/.config/cloudflare-relay/relay-colams
+koyeb secrets create relaycolams --value-from-stdin < ~/.config/cloudflare-relay/relay-colams
 
 # 当前服务为 colams/relay；region 例如 was / fra
 koyeb deploy . colams/relay \
