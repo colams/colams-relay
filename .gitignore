@@ -7,6 +7,7 @@ coverage/
 .wrangler/
 dist-pages/
 .pages-build-tmp/
+.workbuddy/
 .dev.vars
 .env
 .env.*
