@@ -20,7 +20,7 @@ src/pages/auth.ts         Web Crypto 的常量时间比较
 src/pages/docs.ts         最小 /api-json 与 /api 页面
 src/pages/logger.ts       Pages Functions console 一行 JSON 日志
 scripts/build-pages.mjs   打包生成 dist-pages/_worker.js
-wrangler.jsonc            Pages 本地开发与打包配置（compatibility_date 2026-12-26）
+wrangler.jsonc            Pages 项目配置（pages_build_output_dir、compatibility_date 2026-12-26）
 test/pages-*.spec.ts      Pages 单测（假 WebSocket/TCP，不发外网）
 ~~~
 
@@ -66,7 +66,7 @@ npx wrangler pages project create cloudflare-relay \
 npm run deploy:pages      # build:pages + wrangler pages deploy dist-pages --project-name cloudflare-relay
 ~~~
 
-> `wrangler pages dev` / `wrangler pages deploy` 只接受项目根的标准 `wrangler.jsonc`，不支持 `--config` 自定义路径；因此本地打包用 `wrangler deploy --dry-run` 输出到临时目录，再由 `scripts/build-pages.mjs` 组装成 `dist-pages/_worker.js`。
+> 根目录 `wrangler.jsonc` 声明 `pages_build_output_dir: "dist-pages"`，作为 Pages 构建输出目录与兼容日期的权威配置（Dashboard 的构建输出需与之保持一致，否则 Pages 会把仓库根目录上传为静态资产）。`scripts/build-pages.mjs` 另外生成一份临时 Workers 配置，用 `wrangler deploy --dry-run --config` 打包出 `dist-pages/_worker.js`。
 
 ### 与 NestJS 版的行为差异
 

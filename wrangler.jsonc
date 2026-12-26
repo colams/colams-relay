@@ -1,8 +1,8 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
-  // Pages Advanced mode 的本地开发与打包配置；线上 Pages 项目需在 Dashboard/CLI 设置同样的兼容日期。
+  // Pages Advanced mode 配置：输出目录 dist-pages 下的 _worker.js 由 scripts/build-pages.mjs 生成。
   "name": "cloudflare-relay",
-  "main": "src/pages/index.ts",
+  "pages_build_output_dir": "dist-pages",
   "compatibility_date": "2026-12-26",
   "compatibility_flags": ["nodejs_compat"]
 }
