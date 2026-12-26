@@ -1,0 +1,9 @@
+# 复制为 .dev.vars（已 gitignore），用于 `npm run dev:pages` 本地开发。
+# 线上 Pages 项目请在 Settings → Environment variables 设置同名变量（RELAY_COLAMS 建议设为随机值）。
+RELAY_COLAMS=change-me
+# RELAY_TOKEN=
+# RELAY_ALLOWED_HOSTS=qq.com,gtimg.com
+# RELAY_ALLOWED_PORTS=443,80
+# RELAY_MAX_CONNS=256
+# LOG_LEVEL=info
+# RELAY_DOCS_ENABLED=true

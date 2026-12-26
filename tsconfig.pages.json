@@ -1,0 +1,19 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "types": ["node", "@cloudflare/workers-types"],
+    "noEmit": true,
+    "declaration": false
+  },
+  "include": [
+    "src/pages/**/*.ts",
+    "src/config.ts",
+    "src/host-policy.ts",
+    "src/ip.ts",
+    "src/logger.ts",
+    "src/path-policy.ts",
+    "test/pages-*.spec.ts",
+    "test/pages-fakes.ts"
+  ],
+  "exclude": ["node_modules", "dist", "dist-pages"]
+}

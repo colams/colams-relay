@@ -5,6 +5,8 @@ coverage/
 *.log
 .DS_Store
 .wrangler/
+dist-pages/
+.pages-build-tmp/
 .dev.vars
 .env
 .env.*

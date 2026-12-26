@@ -1,0 +1,8 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  // Pages Advanced mode 的本地开发与打包配置；线上 Pages 项目需在 Dashboard/CLI 设置同样的兼容日期。
+  "name": "colams-relay-pages",
+  "main": "src/pages/index.ts",
+  "compatibility_date": "2026-12-26",
+  "compatibility_flags": ["nodejs_compat"]
+}

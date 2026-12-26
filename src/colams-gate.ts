@@ -1,6 +1,7 @@
 import * as crypto from 'node:crypto';
 import type { INestApplication } from '@nestjs/common';
 import type { NextFunction, Request, Response } from 'express';
+import { isColamsExemptPath } from './path-policy.js';
 
 export const COLAMS_HEADER = 'x-relay-colams';
 
@@ -12,27 +13,8 @@ export function colamsMatches(provided: unknown, expected: string): boolean {
   return crypto.timingSafeEqual(a, b);
 }
 
-/**
- * 全局 colams 门禁的豁免路径：
- *   - /healthz（Koyeb HTTP health check 不带此 Header）
- *   - Swagger UI / OpenAPI 文档：/api、/api/*、/api-json、/api-yaml
- *   - Knife4j 根静态资源：/doc.html、/services.json、/favicon.ico、/robots.txt、/assets/*
- */
-const DOCUMENTATION_EXACT_PATHS = new Set([
-  '/api',
-  '/api-json',
-  '/api-yaml',
-  '/doc.html',
-  '/services.json',
-  '/favicon.ico',
-  '/robots.txt',
-]);
-const DOCUMENTATION_PATH_PREFIXES = ['/api/', '/assets/'];
-
-export function isColamsExemptPath(pathname: string): boolean {
-  if (pathname === '/healthz' || DOCUMENTATION_EXACT_PATHS.has(pathname)) return true;
-  return DOCUMENTATION_PATH_PREFIXES.some((prefix) => pathname.startsWith(prefix));
-}
+/** 兼容既有导入：路径豁免规则位于 path-policy，供 Node 与 Worker 入口共用。 */
+export { isColamsExemptPath };
 
 /**
  * 在挂载 Swagger/Knife4j 和 Nest 路由之前调用，保证除 `/healthz` 与 Swagger/Knife4j 文档

@@ -22,5 +22,6 @@
       "vitest/globals",
       "node"
     ]
-  }
+  },
+  "exclude": ["node_modules", "dist", "dist-pages", "src/pages", "test/pages-*.spec.ts", "test/pages-fakes.ts"]
 }

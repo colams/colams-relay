@@ -11,6 +11,8 @@
     "node_modules",
     "test",
     "dist",
+    "dist-pages",
+    "src/pages",
     "**/*.spec.ts"
   ]
 }

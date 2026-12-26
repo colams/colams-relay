@@ -1,8 +1,8 @@
 {
-  "name": "koyeb-proxy-relay",
+  "name": "colams-relay-pages",
   "version": "0.2.0",
   "private": true,
-  "description": "Koyeb Web Service 端：基于 NestJS 的 WebSocket 原始 TCP 中继",
+  "description": "Cloudflare Pages (Advanced mode) 与 Koyeb/NestJS 版：WebSocket 原始 TCP 中继",
   "type": "module",
   "engines": {
     "node": ">=22.0.0"
@@ -14,7 +14,12 @@
     "start:prod": "node dist/main.js",
     "test": "vitest run",
     "test:watch": "vitest",
-    "typecheck": "tsc --noEmit -p tsconfig.json"
+    "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p tsconfig.pages.json",
+    "typecheck:pages": "tsc --noEmit -p tsconfig.pages.json",
+    "build:pages": "node scripts/build-pages.mjs",
+    "dev:pages": "npm run build:pages && wrangler pages dev dist-pages --compatibility-date 2026-12-26 --compatibility-flags nodejs_compat",
+    "deploy:pages": "npm run build:pages && wrangler pages deploy dist-pages --project-name colams-relay-pages",
+    "test:pages": "vitest run test/pages-app.spec.ts test/pages-tunnel.spec.ts"
   },
   "dependencies": {
     "@nestjs/common": "^12.0.1",
@@ -28,6 +33,7 @@
     "ws": "8.23.4"
   },
   "devDependencies": {
+    "@cloudflare/workers-types": "^5.20261223.1",
     "@nestjs/cli": "^12.0.0",
     "@nestjs/schematics": "^12.0.0",
     "@nestjs/testing": "^12.0.1",
@@ -39,6 +45,7 @@
     "supertest": "^7.0.0",
     "typescript": "^6.0.2",
     "vite": "^8.0.0",
-    "vitest": "^4.1.2"
+    "vitest": "^4.1.2",
+    "wrangler": "^4.177.0"
   }
 }
